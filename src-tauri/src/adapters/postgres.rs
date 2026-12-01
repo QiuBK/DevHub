@@ -167,3 +167,36 @@ impl ConnectionAdapter for PostgresAdapter {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::adapter::ConnectionAdapter;
+
+    #[tokio::test]
+    async fn test_postgres_query_value_types() {
+        // 演示库凭据从环境变量读取；服务不可用时自动跳过，不影响 CI
+        let user = std::env::var("DEVHUB_TEST_PG_USER").unwrap_or_else(|_| "postgres".into());
+        let pass = std::env::var("DEVHUB_TEST_PG_PASSWORD").unwrap_or_default();
+        let adapter = match PostgresAdapter::connect("127.0.0.1", 5432, Some("devhub_demo"), Some(&user), Some(&pass)).await {
+            Ok(a) => a,
+            Err(e) => { println!("[跳过] 演示 PostgreSQL 不可用: {}", e); return; }
+        };
+
+        let latency = adapter.test().await.expect("连接测试失败");
+        assert!(latency < 1000, "测试连接延迟应小于 1s");
+
+        let tables = adapter.list_tables().await.expect("列出表失败");
+        assert!(tables.iter().any(|t| t.name == "users"), "应包含 users 表");
+
+        let cols = adapter.describe_table("users").await.expect("读取字段失败");
+        assert!(cols.iter().any(|c| c.name == "id"), "应包含 id 字段");
+
+        let result = adapter.execute_sql("SELECT id, name, active FROM users ORDER BY id").await.expect("查询失败");
+        assert_eq!(result.row_count, 2, "演示库应有 2 行");
+        assert!(result.rows[0][0].is_number(), "id 应为数字，实际 {:?}", result.rows[0][0]);
+        assert!(result.rows[0][2].is_boolean(), "active 应为布尔，实际 {:?}", result.rows[0][2]);
+
+        println!("[测试通过] PostgreSQL 连接/库表树/字段/值类型正确，{} 行", result.row_count);
+    }
+}

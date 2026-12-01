@@ -1,6 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import Editor from "@monaco-editor/react";
-import type { editor, IPosition } from "monaco-editor";
+import { lazy, Suspense, useEffect, useState } from "react";
 import {
   Database, Table2, Play, RefreshCw, Search, ChevronRight, KeyRound,
   Clock3, Hash, Type, List, Braces, Loader2, FileCode2,
@@ -10,6 +8,9 @@ import { useAppStore } from "../store/appStore";
 import type {
   ColumnInfo, ConnectionConfig, QueryResult, RedisKeyInfo, RedisValue, TableInfo,
 } from "../types/connection";
+
+// Monaco 体积较大，拆为独立 chunk，仅在进入 SQL 工作区时加载
+const SqlEditor = lazy(() => import("./SqlEditor"));
 
 export function Workspace() {
   const { selectedId, connections, activeIds, openConnection, setStatus } = useAppStore();
@@ -95,10 +96,6 @@ function SqlWorkspace({ conn }: { conn: ConnectionConfig }) {
     finally { setRunning(false); }
   };
 
-  // Monaco addAction 的回调闭包在挂载时固定，用 ref 保持对最新函数的引用
-  const executeRef = useRef(handleExecute);
-  useEffect(() => { executeRef.current = handleExecute; }, [handleExecute]);
-
   return (
     <main className="workspace">
       <div className="table-panel">
@@ -145,59 +142,14 @@ function SqlWorkspace({ conn }: { conn: ConnectionConfig }) {
           </button>
         </div>
         <div className="sql-editor-container">
-          <Editor
-            height="100%"
-            language="sql"
-            theme={editorTheme}
-            value={sql}
-            onChange={(value) => setSql(value ?? "")}
-            beforeMount={(monaco) => {
-              monaco.languages.registerCompletionItemProvider("sql", {
-                provideCompletionItems: (model: editor.ITextModel, position: IPosition) => {
-                  const word = model.getWordUntilPosition(position);
-                  const range = {
-                    startLineNumber: position.lineNumber,
-                    endLineNumber: position.lineNumber,
-                    startColumn: word.startColumn,
-                    endColumn: word.endColumn,
-                  };
-                  const keywords = ["SELECT", "FROM", "WHERE", "JOIN", "LEFT JOIN", "INNER JOIN",
-                    "GROUP BY", "ORDER BY", "HAVING", "LIMIT", "INSERT INTO", "UPDATE", "DELETE FROM",
-                    "SET", "VALUES", "AND", "OR", "NOT NULL", "AS", "DISTINCT", "COUNT", "SUM", "AVG"];
-                  return {
-                    suggestions: keywords.map((k) => ({
-                      label: k,
-                      kind: monaco.languages.CompletionItemKind.Keyword,
-                      insertText: k,
-                      range,
-                    })),
-                  };
-                },
-              });
-            }}
-            options={{
-              minimap: { enabled: false },
-              fontSize: 13,
-              lineNumbers: "on",
-              scrollBeyondLastLine: false,
-              automaticLayout: true,
-              tabSize: 2,
-              wordWrap: "on",
-              padding: { top: 10, bottom: 10 },
-              renderLineHighlight: "line",
-              suggestOnTriggerCharacters: true,
-              quickSuggestions: true,
-            }}
-            onMount={(editor, monaco) => {
-              editor.addAction({
-                id: "devhub.executeSql",
-                label: "执行 SQL",
-                keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
-                run: () => { executeRef.current(); },
-              });
-            }}
-            loading={<div className="editor-loading">编辑器加载中...</div>}
-          />
+          <Suspense fallback={<div className="editor-loading">编辑器加载中...</div>}>
+            <SqlEditor
+              value={sql}
+              onChange={setSql}
+              theme={editorTheme}
+              onExecute={handleExecute}
+            />
+          </Suspense>
         </div>
         <div className="result-panel">
           {result ? (

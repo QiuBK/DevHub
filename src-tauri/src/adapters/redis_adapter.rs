@@ -173,4 +173,37 @@ mod tests {
 
         println!("[测试通过] Redis 扫描 {} keys, string/hash/list/zset 值读取正常, TTL 正确", keys.len());
     }
+
+    #[tokio::test]
+    async fn test_redis_all_value_types_and_expired() {
+        let adapter = match RedisAdapter::connect("127.0.0.1", 6379, None, None).await {
+            Ok(a) => a,
+            Err(e) => { println!("[跳过] Redis 不可用: {}", e); return; }
+        };
+        let p = "devhub:test";
+        let mut conn = adapter.conn().await.expect("获取 Redis 连接失败");
+        let _: () = redis::cmd("SET").arg(format!("{p}:str")).arg("hello").query_async(&mut conn).await.unwrap();
+        let _: () = redis::cmd("HSET").arg(format!("{p}:hash")).arg("a").arg("1").arg("b").arg("2").query_async(&mut conn).await.unwrap();
+        let _: () = redis::cmd("RPUSH").arg(format!("{p}:list")).arg("x").arg("y").query_async(&mut conn).await.unwrap();
+        let _: () = redis::cmd("SADD").arg(format!("{p}:set")).arg("m").arg("n").query_async(&mut conn).await.unwrap();
+        let _: () = redis::cmd("ZADD").arg(format!("{p}:zset")).arg(10).arg("first").arg(20).arg("second").query_async(&mut conn).await.unwrap();
+
+        for (suffix, expected) in [("str", "string"), ("hash", "hash"), ("list", "list"), ("set", "set"), ("zset", "zset")] {
+            let key = format!("{p}:{suffix}");
+            let v = adapter.get_value(&key).await.expect("读取值失败");
+            assert_eq!(v.key_type, expected, "{key} 类型应为 {expected}");
+            assert!(!v.value.is_null(), "{key} 值不应为 null");
+        }
+
+        // 过期 key：TTL 应为 -2，前端据此显示「已过期」
+        let _: () = redis::cmd("SET").arg(format!("{p}:expired")).arg("gone").arg("PX").arg(1).query_async(&mut conn).await.unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let expired = adapter.get_value(&format!("{p}:expired")).await.expect("读取过期 key 失败");
+        assert_eq!(expired.ttl, -2, "已过期 key 的 TTL 应为 -2");
+
+        for suffix in ["str", "hash", "list", "set", "zset", "expired"] {
+            let _: () = redis::cmd("DEL").arg(format!("{p}:{suffix}")).query_async(&mut conn).await.unwrap();
+        }
+        println!("[测试通过] Redis 五种类型值读取 + 过期 key(TTL=-2) 全部正常");
+    }
 }

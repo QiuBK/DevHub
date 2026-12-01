@@ -1,96 +1,142 @@
 # DevHub · 开发者连接工作台
 
-一款跨平台（Windows / macOS）桌面应用，把开发过程中高频使用的数据库连接（MySQL / PostgreSQL）与中间件连接（Redis）整合到统一入口，以简洁界面提供一致体验，并通过插件机制持续扩展能力。
+[![CI](https://github.com/QiuBK/DevHub/actions/workflows/ci.yml/badge.svg)](https://github.com/QiuBK/DevHub/actions/workflows/ci.yml)
+[![Release](https://github.com/QiuBK/DevHub/actions/workflows/release.yml/badge.svg)](https://github.com/QiuBK/DevHub/actions/workflows/release.yml)
+
+一款跨平台桌面应用，把开发过程中高频使用的数据库连接（MySQL / PostgreSQL）与中间件连接（Redis）整合到统一入口，以简洁界面提供一致体验，并通过插件机制持续扩展能力。
+
+> 仓库：<https://github.com/QiuBK/DevHub>
 
 ## 当前状态
 
-体验版开发中（Day 1）｜ 目标交付：2026-12-04
+**体验版已完成（Day 1–3）**｜目标交付：2026-12-04
 
-- [x] 项目骨架（Tauri 2 + React + TypeScript）
-- [x] 插件契约定义
-- [x] 连接中心（CRUD / 分组 / 搜索 / 密钥环加密）
-- [x] MySQL 适配器（连接 / 库表树 / 数据预览 / SQL 查询）
-- [x] PostgreSQL 适配器
-- [x] Redis 适配器（Key 扫描 / 值查看 / TTL）
-- [x] 前端 UI（侧边栏 / 编辑器 / 结果表格 / 命令面板 / 主题）
-- [ ] 端到端编译验证
-- [ ] 安装包打包与演示材料
+| 能力 | 说明 |
+| --- | --- |
+| 连接中心 | 新建 / 编辑 / 删除 / 分组 / 搜索 / 测试连接 |
+| 凭据安全 | 系统密钥环优先，不可用时降级 AES-GCM 本地加密文件；密码不入库 |
+| MySQL | 库表树、字段信息、数据预览、SQL 查询、结果表格 |
+| PostgreSQL | 同 MySQL 能力集 |
+| Redis | Key 扫描（5 种类型）、值 JSON 展示、TTL / 过期状态 |
+| SQL 编辑器 | Monaco 语法高亮、关键字补全、`Ctrl/Cmd + Enter` 执行，离线加载 |
+| 界面 | 侧边栏、命令面板、亮/暗主题、状态栏、错误提示 |
+| 插件契约 | v0.1，TS 接口 + Rust trait + 文档 |
+| 工程质量 | 自动化测试 5 项、CI 门禁、三平台自动打包 |
 
 ## 技术栈
 
 | 层 | 技术 |
-|---|---|
+| --- | --- |
 | 桌面宿主 | Tauri 2 |
 | 前端 | React 19 + TypeScript + Vite 6 |
 | 状态管理 | Zustand |
+| 编辑器 | Monaco Editor（懒加载独立 chunk） |
 | 图标 | Lucide React |
-| 后端 | Rust（sqlx / redis-rs / keyring / rusqlite） |
-| 凭据存储 | 系统密钥环（Keychain / Credential Manager） |
+| 后端 | Rust（sqlx / redis-rs / keyring / rusqlite / aes-gcm） |
+| 凭据存储 | 系统密钥环（Keychain / Credential Manager / Secret Service） |
 | 元数据 | SQLite |
 
-## 开发命令
+## 快速开始
 
 ```bash
-# 安装前端依赖
+git clone https://github.com/QiuBK/DevHub.git
+cd DevHub
 pnpm install
 
-# 启动开发模式（需先具备 Tauri 系统依赖）
+# 开发模式（需先安装 Tauri 系统依赖）
 pnpm tauri dev
 
-# 仅启动前端（用于 UI 调试，后端命令不可用）
+# 仅调试前端 UI（后端 IPC 不可用）
 pnpm dev
 
-# 构建前端
+# 构建前端 / 打包桌面应用
 pnpm build
-
-# 打包桌面应用
 pnpm tauri build
+
+# Rust 测试
+cd src-tauri && cargo test
 ```
+
+Linux 打包依赖：
+
+```bash
+sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev \
+  librsvg2-dev patchelf libssl-dev
+```
+
+## 准备演示数据（可选）
+
+`scripts/demo-data.sh` 会在本机启动 Redis 与 MariaDB 并写入示例数据（7 个 Redis Key、users / orders 两张表），用于体验连接、预览与 SQL 查询：
+
+```bash
+bash scripts/demo-data.sh
+```
+
+演示连接：MySQL `127.0.0.1:3306` / `root` / 无密码 / `devhub_demo`；Redis `127.0.0.1:6379` 无密码；PostgreSQL `127.0.0.1:5432` / `postgres` / `devhub_demo`（脚本不启动 PG，需自行准备）。若本机数据库设了密码，在连接表单中填写即可。
+
+> 集成测试默认跳过不可用的演示服务；需要真实跑通时通过环境变量提供凭据：
+> `DEVHUB_TEST_MYSQL_USER` / `DEVHUB_TEST_MYSQL_PASSWORD` / `DEVHUB_TEST_PG_USER` / `DEVHUB_TEST_PG_PASSWORD`。
+
+## 三平台构建
+
+`.github/workflows/release.yml` 使用矩阵在 GitHub Actions 上构建安装包，解决本地 Linux 环境无法交叉编译 Windows / macOS 的问题：
+
+| 平台 | 产物 |
+| --- | --- |
+| ubuntu-22.04 | deb / rpm / AppImage |
+| windows-latest | msi / exe |
+| macos-latest (aarch64 / x86_64) | dmg |
+
+推送 `v*` 标签会自动创建草稿 Release 并上传四组产物；也可在 Actions 页手动触发（手动触发只上传产物、不建 Release）。`.github/workflows/ci.yml` 在 push / PR 时执行前端构建与 Rust 测试。
 
 ## 项目结构
 
 ```
 devhub/
+├── .github/workflows/            # CI 门禁与三平台打包
 ├── src/                          # 前端
-│   ├── components/               # UI 组件
+│   ├── components/
 │   │   ├── Sidebar.tsx           # 连接侧边栏
 │   │   ├── ConnectionForm.tsx    # 新建/编辑连接
-│   │   ├── Workspace.tsx         # 数据浏览与 SQL 编辑器
+│   │   ├── Workspace.tsx         # 数据浏览工作区
+│   │   ├── SqlEditor.tsx         # Monaco 编辑器（懒加载）
 │   │   ├── CommandPalette.tsx    # 命令面板
 │   │   └── StatusBar.tsx         # 状态栏
 │   ├── lib/api.ts                # Tauri IPC 封装
 │   ├── store/appStore.ts         # Zustand 状态
 │   ├── types/                    # 类型与插件契约
 │   └── index.css                 # 样式（亮/暗主题）
-├── src-tauri/                    # Rust 后端
-│   └── src/
-│       ├── adapters/             # MySQL / PostgreSQL / Redis
-│       ├── adapter.rs            # 统一适配器 trait
-│       ├── commands.rs           # Tauri commands
-│       ├── storage.rs            # 元数据 + 凭据存储
-│       ├── models.rs             # 数据模型
-│       └── error.rs              # 错误类型
-├── PLUGIN_CONTRACT.md            # 插件契约文档
-└── README.md
+├── src-tauri/src/
+│   ├── adapters/                 # MySQL / PostgreSQL / Redis
+│   ├── adapter.rs                # 统一适配器 trait
+│   ├── commands.rs               # Tauri commands
+│   ├── storage.rs                # 元数据 + 凭据存储
+│   ├── models.rs / error.rs      # 数据模型 / 错误类型
+├── scripts/demo-data.sh          # 演示环境准备
+├── docs/                         # 交付说明与演示截图
+└── PLUGIN_CONTRACT.md            # 插件契约文档
 ```
 
 ## 核心设计
 
-- **统一连接抽象**：三类连接实现同一 `ConnectionAdapter` 接口，上层不感知协议差异。
-- **凭据隔离**：元数据存 SQLite，凭据存系统密钥环，二者通过连接 ID 关联。
+- **统一连接抽象**：三类连接实现同一 `ConnectionAdapter` trait，上层不感知协议差异。
+- **凭据隔离**：元数据存 SQLite，凭据存系统密钥环，二者通过连接 ID 关联；无 Secret Service 时自动降级加密文件。
+- **按需加载**：Monaco 拆为独立 chunk，仅在进入 SQL 工作区时加载，首屏 bundle 约 261 KB。
 - **插件即能力**：内置能力按插件契约注册，为二期插件市场铺路。
 - **简洁优先**：默认极简界面，高级操作走命令面板（`Cmd/Ctrl + K`）。
 
 ## 快捷键
 
 | 快捷键 | 功能 |
-|---|---|
+| --- | --- |
 | `Cmd/Ctrl + K` | 打开命令面板，搜索并直达连接 |
 | `Cmd/Ctrl + N` | 新建连接 |
 | `Cmd/Ctrl + Enter` | 在 SQL 编辑器中执行查询 |
 
 ## 相关文档
 
-- 需求规划：`../开发工具整合App-需求规划.md`
-- 体验版 PRD：`../开发工具整合App-体验版PRD.md`
 - 插件契约：`PLUGIN_CONTRACT.md`
+- Day 1 交付：`docs/DAY1-交付说明.md`
+- Day 2 交付：`docs/DAY2-交付说明.md`
+- Day 3 交付与验收自测：`docs/DAY3-交付说明.md`
+- 演示截图：`docs/screenshot-*.png`
