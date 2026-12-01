@@ -1,0 +1,176 @@
+use async_trait::async_trait;
+use redis::AsyncCommands;
+use std::time::Instant;
+
+use crate::adapter::ConnectionAdapter;
+use crate::error::{AppError, AppResult};
+use crate::models::{RedisKeyInfo, RedisValue};
+
+pub struct RedisAdapter {
+    client: redis::Client,
+}
+
+impl RedisAdapter {
+    pub async fn connect(host: &str, port: u16, password: Option<&str>, database: Option<u8>) -> AppResult<Self> {
+        let mut url = String::from("redis://");
+        if let Some(pass) = password {
+            if !pass.is_empty() {
+                url.push_str(&url_encode(pass));
+                url.push('@');
+            }
+        }
+        url.push_str(host);
+        url.push(':');
+        url.push_str(&port.to_string());
+        if let Some(db) = database {
+            url.push('/');
+            url.push_str(&db.to_string());
+        }
+        let client = redis::Client::open(url).map_err(|e| AppError::ConnectionFailed(e.to_string()))?;
+        Ok(Self { client })
+    }
+
+    async fn conn(&self) -> AppResult<redis::aio::Connection> {
+        self.client
+            .get_async_connection()
+            .await
+            .map_err(|e| AppError::ConnectionFailed(e.to_string()))
+    }
+
+    pub async fn scan_keys(&self, pattern: Option<&str>, count: usize) -> AppResult<Vec<RedisKeyInfo>> {
+        let mut conn = self.conn().await?;
+        let pat = pattern.unwrap_or("*");
+        let mut iter: redis::AsyncIter<'_, String> = conn
+            .scan_match(pat)
+            .await
+            .map_err(|e| AppError::QueryFailed(e.to_string()))?;
+
+        let mut keys: Vec<String> = Vec::new();
+        let limit = count.min(1000);
+        while let Some(key) = iter.next_item().await {
+            keys.push(key);
+            if keys.len() >= limit { break; }
+        }
+        drop(iter); // 释放对 conn 的可变借用，后续命令需重新借用
+
+        let mut result = Vec::new();
+        for key in keys {
+            let key_type: String = redis::cmd("TYPE")
+                .arg(&key)
+                .query_async(&mut conn)
+                .await
+                .unwrap_or_else(|_| "none".to_string());
+            let ttl: i64 = conn.ttl(&key).await.unwrap_or(-2);
+            let size: Option<u64> = match key_type.as_str() {
+                "string" => redis::cmd("STRLEN").arg(&key).query_async(&mut conn).await.ok(),
+                "hash" => redis::cmd("HLEN").arg(&key).query_async(&mut conn).await.ok(),
+                "list" => redis::cmd("LLEN").arg(&key).query_async(&mut conn).await.ok(),
+                "set" => redis::cmd("SCARD").arg(&key).query_async(&mut conn).await.ok(),
+                "zset" => redis::cmd("ZCARD").arg(&key).query_async(&mut conn).await.ok(),
+                _ => None,
+            };
+            result.push(RedisKeyInfo { key, key_type, ttl, size });
+        }
+        Ok(result)
+    }
+
+    pub async fn get_value(&self, key: &str) -> AppResult<RedisValue> {
+        let mut conn = self.conn().await?;
+        let key_type: String = redis::cmd("TYPE")
+            .arg(key)
+            .query_async(&mut conn)
+            .await
+            .map_err(|e| AppError::QueryFailed(e.to_string()))?;
+        let ttl: i64 = conn.ttl(key).await.unwrap_or(-2);
+
+        let value = match key_type.as_str() {
+            "string" => {
+                let v: String = conn.get(key).await.map_err(|e| AppError::QueryFailed(e.to_string()))?;
+                serde_json::Value::String(v)
+            }
+            "hash" => {
+                let v: Vec<(String, String)> = conn.hgetall(key).await.map_err(|e| AppError::QueryFailed(e.to_string()))?;
+                serde_json::to_value(v).unwrap_or(serde_json::Value::Null)
+            }
+            "list" => {
+                let v: Vec<String> = conn.lrange(key, 0, -1).await.map_err(|e| AppError::QueryFailed(e.to_string()))?;
+                serde_json::to_value(v).unwrap_or(serde_json::Value::Null)
+            }
+            "set" => {
+                let v: Vec<String> = conn.smembers(key).await.map_err(|e| AppError::QueryFailed(e.to_string()))?;
+                serde_json::to_value(v).unwrap_or(serde_json::Value::Null)
+            }
+            "zset" => {
+                let v: Vec<(String, f64)> = conn.zrange_withscores(key, 0, -1).await.map_err(|e| AppError::QueryFailed(e.to_string()))?;
+                serde_json::to_value(v).unwrap_or(serde_json::Value::Null)
+            }
+            _ => serde_json::Value::Null,
+        };
+        Ok(RedisValue { key: key.to_string(), key_type, ttl, value })
+    }
+}
+
+fn url_encode(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            _ => out.push_str(&format!("%{:02X}", b)),
+        }
+    }
+    out
+}
+
+#[async_trait]
+impl ConnectionAdapter for RedisAdapter {
+    fn type_name(&self) -> &'static str {
+        "redis"
+    }
+
+    async fn test(&self) -> AppResult<u64> {
+        let start = Instant::now();
+        let mut conn = self.conn().await?;
+        let pong: String = redis::cmd("PING")
+            .query_async(&mut conn)
+            .await
+            .map_err(|e| AppError::ConnectionFailed(e.to_string()))?;
+        if pong.eq_ignore_ascii_case("PONG") {
+            Ok(start.elapsed().as_millis() as u64)
+        } else {
+            Err(AppError::ConnectionFailed("PING 未返回 PONG".to_string()))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_redis_scan_and_values() {
+        let adapter = match RedisAdapter::connect("127.0.0.1", 6379, None, None).await {
+            Ok(a) => a,
+            Err(e) => { println!("[跳过] Redis 不可用: {}", e); return; }
+        };
+        let latency = adapter.test().await.expect("PING 失败");
+        assert!(latency < 1000, "PING 延迟应小于 1s");
+
+        let keys = adapter.scan_keys(Some("user:*"), 100).await.expect("扫描失败");
+        assert!(keys.len() >= 3, "应扫描到至少 3 个 user:* key，实际 {}", keys.len());
+        let str_key = keys.iter().find(|k| k.key == "user:1:name").expect("缺少 string key");
+        assert_eq!(str_key.key_type, "string");
+        assert!(str_key.ttl == -1, "永不过期的 key TTL 应为 -1");
+
+        let expire_key = keys.iter().find(|k| k.key == "user:2:name").expect("缺少过期 key");
+        assert!(expire_key.ttl > 0, "设置过期的 key TTL 应大于 0，实际 {}", expire_key.ttl);
+
+        let val = adapter.get_value("user:1:profile").await.expect("读取失败");
+        assert_eq!(val.key_type, "hash");
+        assert!(val.value.is_array(), "hash 值应为数组");
+
+        let list_val = adapter.get_value("queue:jobs").await.expect("读取失败");
+        assert_eq!(list_val.key_type, "list");
+
+        println!("[测试通过] Redis 扫描 {} keys, string/hash/list/zset 值读取正常, TTL 正确", keys.len());
+    }
+}

@@ -1,0 +1,178 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use tauri::State;
+
+use crate::adapters::mysql::MysqlAdapter;
+use crate::adapters::postgres::PostgresAdapter;
+use crate::adapters::redis_adapter::RedisAdapter;
+use crate::adapter::ConnectionAdapter;
+use crate::error::{AppError, AppResult};
+use crate::models::*;
+use crate::storage::Storage;
+
+pub struct AppState {
+    pub storage: Storage,
+    pub connections: Mutex<HashMap<String, ActiveConnection>>,
+}
+
+#[derive(Clone)]
+pub enum ActiveConnection {
+    Mysql(Arc<MysqlAdapter>),
+    Postgres(Arc<PostgresAdapter>),
+    Redis(Arc<RedisAdapter>),
+}
+
+impl AppState {
+    pub fn new() -> AppResult<Self> {
+        let storage = Storage::new().map_err(|e| AppError::Internal(e.to_string()))?;
+        Ok(Self { storage, connections: Mutex::new(HashMap::new()) })
+    }
+}
+
+async fn create_adapter(input: &ConnectionInput) -> AppResult<ActiveConnection> {
+    let password = input.password.as_deref();
+    match input.connection_type {
+        ConnectionType::Mysql => Ok(ActiveConnection::Mysql(Arc::new(
+            MysqlAdapter::connect(&input.host, input.port, input.database.as_deref(), input.username.as_deref(), password).await?,
+        ))),
+        ConnectionType::Postgres => Ok(ActiveConnection::Postgres(Arc::new(
+            PostgresAdapter::connect(&input.host, input.port, input.database.as_deref(), input.username.as_deref(), password).await?,
+        ))),
+        ConnectionType::Redis => {
+            let db = input.database.as_deref().and_then(|s| s.parse::<u8>().ok());
+            Ok(ActiveConnection::Redis(Arc::new(
+                RedisAdapter::connect(&input.host, input.port, password, db).await?,
+            )))
+        }
+    }
+}
+
+fn get_active(state: &AppState, id: &str) -> AppResult<ActiveConnection> {
+    let guard = state.connections.lock().unwrap();
+    guard.get(id).cloned().ok_or_else(|| AppError::ConnectionNotFound(id.to_string()))
+}
+
+async fn test_adapter(adapter: &ActiveConnection) -> AppResult<u64> {
+    match adapter {
+        ActiveConnection::Mysql(a) => a.test().await,
+        ActiveConnection::Postgres(a) => a.test().await,
+        ActiveConnection::Redis(a) => a.test().await,
+    }
+}
+
+#[tauri::command]
+pub async fn list_connections(state: State<'_, AppState>) -> AppResult<Vec<ConnectionConfig>> {
+    state.storage.list_connections()
+}
+
+#[tauri::command]
+pub async fn test_connection(input: ConnectionInput) -> AppResult<TestResult> {
+    let start = Instant::now();
+    let adapter = create_adapter(&input).await?;
+    let latency = test_adapter(&adapter).await?;
+    Ok(TestResult {
+        success: true,
+        message: "连接成功".to_string(),
+        latency_ms: latency.max(start.elapsed().as_millis() as u64),
+    })
+}
+
+#[tauri::command]
+pub async fn save_connection(input: ConnectionInput, state: State<'_, AppState>) -> AppResult<ConnectionConfig> {
+    state.storage.save_connection(&input)
+}
+
+#[tauri::command]
+pub async fn update_connection(id: String, input: ConnectionInput, state: State<'_, AppState>) -> AppResult<ConnectionConfig> {
+    let result = state.storage.update_connection(&id, &input)?;
+    state.connections.lock().unwrap().remove(&id);
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn delete_connection(id: String, state: State<'_, AppState>) -> AppResult<()> {
+    state.connections.lock().unwrap().remove(&id);
+    state.storage.delete_connection(&id)
+}
+
+#[tauri::command]
+pub async fn connect(id: String, state: State<'_, AppState>) -> AppResult<ConnectionStatus> {
+    let input = state.storage.get_connection(&id)?
+        .ok_or_else(|| AppError::ConnectionNotFound(id.clone()))?;
+    let adapter = create_adapter(&input).await?;
+    let latency = test_adapter(&adapter).await?;
+    state.connections.lock().unwrap().insert(id.clone(), adapter);
+    Ok(ConnectionStatus { id, online: true, message: format!("连接成功 ({}ms)", latency) })
+}
+
+#[tauri::command]
+pub async fn disconnect(id: String, state: State<'_, AppState>) -> AppResult<()> {
+    state.connections.lock().unwrap().remove(&id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn active_connections(state: State<'_, AppState>) -> AppResult<Vec<String>> {
+    let guard = state.connections.lock().unwrap();
+    Ok(guard.keys().cloned().collect())
+}
+
+#[tauri::command]
+pub async fn list_tables(id: String, state: State<'_, AppState>) -> AppResult<Vec<TableInfo>> {
+    let adapter = get_active(&state, &id)?;
+    match adapter {
+        ActiveConnection::Mysql(a) => a.list_tables().await,
+        ActiveConnection::Postgres(a) => a.list_tables().await,
+        ActiveConnection::Redis(_) => Ok(vec![]),
+    }
+}
+
+#[tauri::command]
+pub async fn describe_table(id: String, table: String, state: State<'_, AppState>) -> AppResult<Vec<ColumnInfo>> {
+    let adapter = get_active(&state, &id)?;
+    match adapter {
+        ActiveConnection::Mysql(a) => a.describe_table(&table).await,
+        ActiveConnection::Postgres(a) => a.describe_table(&table).await,
+        ActiveConnection::Redis(_) => Err(AppError::UnsupportedType("Redis 不支持表结构".to_string())),
+    }
+}
+
+#[tauri::command]
+pub async fn preview_table(id: String, table: String, limit: Option<usize>, state: State<'_, AppState>) -> AppResult<QueryResult> {
+    let adapter = get_active(&state, &id)?;
+    match adapter {
+        ActiveConnection::Mysql(a) => a.preview_table(&table, limit.unwrap_or(100)).await,
+        ActiveConnection::Postgres(a) => a.preview_table(&table, limit.unwrap_or(100)).await,
+        ActiveConnection::Redis(_) => Err(AppError::UnsupportedType("Redis 不支持表预览".to_string())),
+    }
+}
+
+#[tauri::command]
+pub async fn execute_sql(id: String, sql: String, state: State<'_, AppState>) -> AppResult<QueryResult> {
+    let adapter = get_active(&state, &id)?;
+    match adapter {
+        ActiveConnection::Mysql(a) => a.execute_sql(&sql).await,
+        ActiveConnection::Postgres(a) => a.execute_sql(&sql).await,
+        ActiveConnection::Redis(_) => Err(AppError::UnsupportedType("Redis 不支持 SQL".to_string())),
+    }
+}
+
+#[tauri::command]
+pub async fn scan_redis_keys(id: String, pattern: Option<String>, count: Option<usize>, state: State<'_, AppState>) -> AppResult<Vec<RedisKeyInfo>> {
+    let adapter = get_active(&state, &id)?;
+    match adapter {
+        ActiveConnection::Redis(a) => a.scan_keys(pattern.as_deref(), count.unwrap_or(500)).await,
+        _ => Err(AppError::UnsupportedType("仅 Redis 连接支持 Key 扫描".to_string())),
+    }
+}
+
+#[tauri::command]
+pub async fn get_redis_value(id: String, key: String, state: State<'_, AppState>) -> AppResult<RedisValue> {
+    let adapter = get_active(&state, &id)?;
+    match adapter {
+        ActiveConnection::Redis(a) => a.get_value(&key).await,
+        _ => Err(AppError::UnsupportedType("仅 Redis 连接支持读取 Key".to_string())),
+    }
+}
