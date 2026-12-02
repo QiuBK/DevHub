@@ -146,8 +146,20 @@ impl ConnectionAdapter for RedisAdapter {
 mod tests {
     use super::*;
 
+    /// Redis 客户端为懒连接：connect() 不建立 TCP 即返回 Ok，
+    /// 必须先探测端口可达性，否则服务缺失时后续 PING / 读值会直接 panic。
+    fn redis_ready() -> bool {
+        let addr = "127.0.0.1:6379".parse().unwrap();
+        if std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(500)).is_err() {
+            println!("[跳过] Redis 服务不可用（127.0.0.1:6379）");
+            return false;
+        }
+        true
+    }
+
     #[tokio::test]
     async fn test_redis_scan_and_values() {
+        if !redis_ready() { return; }
         let adapter = match RedisAdapter::connect("127.0.0.1", 6379, None, None).await {
             Ok(a) => a,
             Err(e) => { println!("[跳过] Redis 不可用: {}", e); return; }
@@ -176,6 +188,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_redis_all_value_types_and_expired() {
+        if !redis_ready() { return; }
         let adapter = match RedisAdapter::connect("127.0.0.1", 6379, None, None).await {
             Ok(a) => a,
             Err(e) => { println!("[跳过] Redis 不可用: {}", e); return; }
