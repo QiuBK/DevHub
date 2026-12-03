@@ -6,6 +6,7 @@ use std::sync::Mutex;
 
 use crate::error::{AppError, AppResult};
 use crate::models::{ConnectionConfig, ConnectionInput, ConnectionType};
+use crate::platform::{config_dir, log_line};
 
 const SERVICE_NAME: &str = "devhub";
 
@@ -16,9 +17,9 @@ pub struct Storage {
 
 impl Storage {
     pub fn new() -> Result<Self> {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
-        let dir = PathBuf::from(home).join(".devhub");
+        let dir = config_dir();
         std::fs::create_dir_all(&dir).context("创建配置目录失败")?;
+        log_line("INFO", &format!("配置目录: {}", dir.display()));
         let db_path = dir.join("devhub.db");
         let conn = SqliteConn::open(&db_path).context("打开数据库失败")?;
         let storage = Self { db_path, conn: Mutex::new(conn) };
@@ -27,7 +28,7 @@ impl Storage {
     }
 
     fn init_tables(&self) -> Result<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         conn.execute(
             "CREATE TABLE IF NOT EXISTS connections (
                 id TEXT PRIMARY KEY,
@@ -52,7 +53,7 @@ impl Storage {
     }
 
     pub fn list_connections(&self) -> AppResult<Vec<ConnectionConfig>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let mut stmt = conn
             .prepare("SELECT id, name, connection_type, host, port, database_name, username, group_name, created_at, updated_at FROM connections ORDER BY created_at DESC")
             .map_err(|e| AppError::Internal(e.to_string()))?;
@@ -84,7 +85,7 @@ impl Storage {
     }
 
     pub fn get_connection(&self, id: &str) -> AppResult<Option<ConnectionInput>> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let mut stmt = conn
             .prepare("SELECT name, connection_type, host, port, database_name, username, group_name FROM connections WHERE id = ?1")
             .map_err(|e| AppError::Internal(e.to_string()))?;
@@ -112,7 +113,7 @@ impl Storage {
     pub fn save_connection(&self, input: &ConnectionInput) -> AppResult<ConnectionConfig> {
         let id = uuid::Uuid::new_v4().to_string();
         let now = chrono::Local::now().to_rfc3339();
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         conn.execute(
             "INSERT INTO connections (id, name, connection_type, host, port, database_name, username, group_name, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
@@ -155,7 +156,7 @@ impl Storage {
 
     pub fn update_connection(&self, id: &str, input: &ConnectionInput) -> AppResult<ConnectionConfig> {
         let now = chrono::Local::now().to_rfc3339();
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         let affected = conn.execute(
             "UPDATE connections SET name=?2, connection_type=?3, host=?4, port=?5, database_name=?6, username=?7, group_name=?8, updated_at=?9 WHERE id=?1",
             params![
@@ -198,7 +199,7 @@ impl Storage {
     }
 
     pub fn delete_connection(&self, id: &str) -> AppResult<()> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         conn.execute("DELETE FROM connections WHERE id = ?1", params![id])
             .map_err(|e| AppError::Internal(e.to_string()))?;
         drop(conn);
@@ -248,24 +249,38 @@ impl Storage {
         String::from_utf8(plaintext).map_err(|e| AppError::Credential(e.to_string()))
     }
 
+    /// 本地加密副本始终写入。系统密钥环可能不可用；更隐蔽的是 keyring 在未启用
+    /// 平台后端时会退化成仅内存的 mock store，`set_password` 返回成功但重启即丢，
+    /// 只依赖它会让「保存过的连接」下次无法连接。
     pub fn set_password(&self, id: &str, password: &str) -> AppResult<()> {
+        let local = self.write_local_cred(id, password);
         match Entry::new(SERVICE_NAME, id) {
             Ok(entry) => match entry.set_password(password) {
-                Ok(_) => return Ok(()),
-                Err(e) => eprintln!("[DevHub] 系统密钥环写入失败，降级到本地加密存储: {}", e),
+                Ok(_) => {
+                    if let Err(e) = &local {
+                        log_line("WARN", &format!("本地凭据副本写入失败（已存入系统密钥环）: {}", e));
+                    }
+                    return Ok(());
+                }
+                Err(e) => log_line("WARN", &format!("系统密钥环写入失败，使用本地加密存储: {}", e)),
             },
-            Err(e) => eprintln!("[DevHub] 系统密钥环不可用，降级到本地加密存储: {}", e),
+            Err(e) => log_line("WARN", &format!("系统密钥环不可用，使用本地加密存储: {}", e)),
         }
-        self.write_local_cred(id, password)
+        local
     }
 
+    /// 优先读本地副本：它总是随 set_password 更新，避免密钥环中残留旧密码导致
+    /// 「改了密码却仍用旧密码连接」。
     pub fn get_password(&self, id: &str) -> AppResult<String> {
+        if let Ok(pwd) = self.read_local_cred(id) {
+            return Ok(pwd);
+        }
         if let Ok(entry) = Entry::new(SERVICE_NAME, id) {
             if let Ok(pwd) = entry.get_password() {
                 return Ok(pwd);
             }
         }
-        self.read_local_cred(id)
+        Err(AppError::Credential("未找到已保存的凭据".to_string()))
     }
 
     pub fn delete_password(&self, id: &str) -> AppResult<()> {

@@ -3,15 +3,29 @@ mod adapters;
 mod commands;
 mod error;
 mod models;
+mod platform;
 mod storage;
 
 use commands::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    platform::install_panic_hook();
+    platform::log_line("INFO", &format!("DevHub 启动，日志: {}", platform::log_path().display()));
+
+    // 初始化失败写日志而不是 panic：发布版隐藏了控制台，
+    // panic 只会让用户看到窗口一闪而过且没有任何线索。
+    let state = match AppState::new() {
+        Ok(state) => state,
+        Err(e) => {
+            platform::log_line("FATAL", &format!("初始化应用状态失败: {}", e));
+            return;
+        }
+    };
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .manage(AppState::new().expect("初始化应用状态失败"))
+        .manage(state)
         .invoke_handler(tauri::generate_handler![
             commands::list_connections,
             commands::test_connection,
@@ -27,7 +41,8 @@ pub fn run() {
             commands::execute_sql,
             commands::scan_redis_keys,
             commands::get_redis_value,
+            commands::log_frontend_error,
         ])
         .run(tauri::generate_context!())
-        .expect("应用启动失败");
+        .unwrap_or_else(|e| platform::log_line("FATAL", &format!("应用启动失败: {}", e)));
 }

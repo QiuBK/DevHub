@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Database, Server, Zap, Loader2, CheckCircle2, XCircle } from "lucide-react";
-import { api, errorMessage } from "../lib/api";
+import { api, errorMessage, reportError } from "../lib/api";
 import { useAppStore } from "../store/appStore";
 import type { ConnectionConfig, ConnectionInput, ConnectionType } from "../types/connection";
 
@@ -89,6 +89,7 @@ export function ConnectionForm({ open, editing, onClose }: Props) {
       const result = await api.testConnection(form);
       setTestResult({ ok: true, text: `连接成功 · ${result.latency_ms}ms` });
     } catch (err) {
+      reportError("testConnection", err);
       setTestResult({ ok: false, text: errorMessage(err) });
     } finally {
       setTesting(false);
@@ -107,6 +108,7 @@ export function ConnectionForm({ open, editing, onClose }: Props) {
       }
       onClose();
     } catch (err) {
+      reportError("saveConnection", err);
       setStatus(`保存失败：${errorMessage(err)}`, "error");
     } finally {
       setSaving(false);

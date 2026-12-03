@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { api, errorMessage } from "../lib/api";
+import { api, errorMessage, reportError } from "../lib/api";
 import type { ConnectionConfig, ConnectionInput } from "../types/connection";
 
 export type ThemeMode = "light" | "dark" | "system";
@@ -51,6 +51,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       ]);
       set({ connections, activeIds });
     } catch (err) {
+      reportError("loadConnections", err);
       get().setStatus(`加载连接失败：${errorMessage(err)}`, "error");
     } finally {
       set({ loading: false });

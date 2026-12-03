@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
 use tauri::State;
@@ -49,9 +49,20 @@ async fn create_adapter(input: &ConnectionInput) -> AppResult<ActiveConnection> 
     }
 }
 
+/// 锁被污染时继续用内部数据，避免一次异常后所有后续命令连锁 panic。
+fn connections(state: &AppState) -> MutexGuard<'_, HashMap<String, ActiveConnection>> {
+    state.connections.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn get_active(state: &AppState, id: &str) -> AppResult<ActiveConnection> {
-    let guard = state.connections.lock().unwrap();
+    let guard = connections(state);
     guard.get(id).cloned().ok_or_else(|| AppError::ConnectionNotFound(id.to_string()))
+}
+
+/// 前端把未捕获的异常写到本地日志，便于在隐藏控制台的 Windows 发布版上排查。
+#[tauri::command]
+pub fn log_frontend_error(message: String) {
+    crate::platform::log_line("FRONTEND", &message);
 }
 
 async fn test_adapter(adapter: &ActiveConnection) -> AppResult<u64> {
@@ -87,13 +98,13 @@ pub async fn save_connection(input: ConnectionInput, state: State<'_, AppState>)
 #[tauri::command]
 pub async fn update_connection(id: String, input: ConnectionInput, state: State<'_, AppState>) -> AppResult<ConnectionConfig> {
     let result = state.storage.update_connection(&id, &input)?;
-    state.connections.lock().unwrap().remove(&id);
+    connections(&state).remove(&id);
     Ok(result)
 }
 
 #[tauri::command]
 pub async fn delete_connection(id: String, state: State<'_, AppState>) -> AppResult<()> {
-    state.connections.lock().unwrap().remove(&id);
+    connections(&state).remove(&id);
     state.storage.delete_connection(&id)
 }
 
@@ -103,19 +114,19 @@ pub async fn connect(id: String, state: State<'_, AppState>) -> AppResult<Connec
         .ok_or_else(|| AppError::ConnectionNotFound(id.clone()))?;
     let adapter = create_adapter(&input).await?;
     let latency = test_adapter(&adapter).await?;
-    state.connections.lock().unwrap().insert(id.clone(), adapter);
+    connections(&state).insert(id.clone(), adapter);
     Ok(ConnectionStatus { id, online: true, message: format!("连接成功 ({}ms)", latency) })
 }
 
 #[tauri::command]
 pub async fn disconnect(id: String, state: State<'_, AppState>) -> AppResult<()> {
-    state.connections.lock().unwrap().remove(&id);
+    connections(&state).remove(&id);
     Ok(())
 }
 
 #[tauri::command]
 pub async fn active_connections(state: State<'_, AppState>) -> AppResult<Vec<String>> {
-    let guard = state.connections.lock().unwrap();
+    let guard = connections(&state);
     Ok(guard.keys().cloned().collect())
 }
 

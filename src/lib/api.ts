@@ -52,3 +52,12 @@ export function errorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   return String(err);
 }
+
+/** 把前端异常写入本地日志：Windows 发布版没有控制台，console.error 用户看不到。 */
+export function reportError(scope: string, err: unknown): void {
+  const text = `[${scope}] ${errorMessage(err)}`;
+  console.error("[DevHub]", text);
+  if (isTauri()) {
+    void tauriInvoke("log_frontend_error", { message: text }).catch(() => {});
+  }
+}
