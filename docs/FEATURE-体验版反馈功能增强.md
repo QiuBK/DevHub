@@ -14,7 +14,7 @@
 | 2 | 写的 SQL 脚本执行没反应，无法按所写/所选执行 | ① `splitStatements()` 按分号分句（兼容字符串、转义引号、行/块注释、PG `$tag$`），逐条 `executeSql()` 并汇总 `StatementLog`；② `Ctrl/⌘+Enter` 有选中则只执行选中文本、无选中执行全部；③ `Ctrl/⌘+Shift+Enter` 执行光标所在语句；④ 后端 `is_result_query()` 区分结果集与 DML/DDL，后者走 `execute()` 返回 `rows_affected()` | 3 行脚本一次执行：`消息 3`，状态栏「全部 SQL · 3 条语句全部完成 · 27ms」；选中第 1 行后仅返回 `total=2`、消息数降为 1；光标停在第 2 行仅返回 `Carol Li/35`；`UPDATE ... WHERE 1=0` 正确显示「执行成功，影响 0 行 · 4ms」 | `screenshot-feat-multistatement.png`、`screenshot-feat-messages.png`、`screenshot-feat-selected-exec.png`、`screenshot-feat-current-stmt.png` |
 | 3 | 没有查询结果导出功能 | 新增 `ExportDialog` + `export.ts` + `export_default_dir` / `export_data` 两个 Tauri 命令；支持 CSV / TSV / JSON / Markdown / SQL INSERT 五种格式、全部或当前筛选范围、表头开关、可编辑完整路径、内容预览、仅复制内容 | 导出 `query_result_20261203-103818.csv` 落盘成功，内容为 `name,age` / `Carol Li,35`（含 UTF-8 BOM）；界面显示绿色「导出成功」横幅与状态栏「已导出 1 行 → …」 | `screenshot-feat-export.png` |
 | 4 | 选择表不允许执行默认查询 | `handleObjectSelect()` 单击表/视图即生成 `defaultQueryFor()` 并立即执行；MySQL 用反引号、PG 用 `public."name"` 安全引用，默认 `LIMIT 100` | 单击 `users` 自动填入 `SELECT * FROM public."users" LIMIT 100;` 并返回 2 行；单击视图 `v_active_users` 返回 1 行 | `screenshot-feat-default-query.png`、`screenshot-feat-view.png` |
-| 5 | 表没有可操作性，需要看 DDL、索引等 | 新增 `ObjectDetail` 三页签（字段 / 索引 / DDL）；后端新增 `get_object_ddl()`、`get_table_indexes()`，并扩展 `describe_table()` 补齐默认值、注释、extra、序号、主键标记；对象树右键菜单提供生成 SELECT、复制对象名、复制 DDL 等 | 字段页显示 `id/name/email/age/active` 及类型、可空、默认值、主键钥匙；索引页显示 `users_pkey`(PRIMARY/BTREE)、`idx_users_name`(BTREE)；DDL 页输出完整 `CREATE TABLE` + `CREATE INDEX` | `screenshot-feat-ddl.png`、`screenshot-feat-indexes.png` |
+| 5 | 表没有可操作性，需要看 DDL、索引等 | 新增 `ObjectDetail` 三页签（字段 / 索引 / DDL）；后端新增 `get_object_ddl()`、`get_table_indexes()`，并扩展 `describe_table()` 补齐默认值、注释、extra、序号、主键标记；对象树右键菜单提供 7 项操作 | 字段页显示 `id/name/email/age/active` 及类型、可空、默认值、主键钥匙；索引页显示 `users_pkey`(PRIMARY/BTREE)、`idx_users_name`(BTREE)；DDL 页输出完整 `CREATE TABLE` + `CREATE INDEX`；右键菜单 7 项可用 | `screenshot-feat-ddl.png`、`screenshot-feat-indexes.png`、`screenshot-feat-context-menu.png` |
 | 6 | 数据库看不到视图等 | 后端 `list_objects()` 同时枚举基础表、视图、存储过程、函数（MySQL 查 `information_schema`，PG 查 `information_schema` + `pg_proc`）；前端 `ObjectTree` 按四类分组，支持筛选与折叠 | 对象树显示「表 1 / 视图 1 / 函数 1」：`users`、`v_active_users`、`fn_user_count`；视图同样可单击查询并查看字段与定义 | `screenshot-feat-object-tree.png`、`screenshot-feat-view.png` |
 | 7 | 连接数据库时鼠标拉选内容会导致窗口关闭 | 根因是遮罩层直接 `onClick={onClose}`：在输入框按下拖选、松开落在遮罩上时 `click.target` 变为遮罩而误关。新增 `ModalOverlay`，用 `onMouseDown` 记录按下是否发生在遮罩本身，`onClick` 要求「按下与松开都在遮罩」才关闭 | 在连接名称输入框输入 `DragSelectTest`，从框内拖到遮罩松开，弹窗保持打开、文本仍选中 | `screenshot-feat-drag-select.png` |
 
@@ -48,6 +48,10 @@
 2. **导出对话框缺少 Escape 关闭**
    根因：`Escape` 监听只在 `ConnectionForm` 里实现，导出对话框未覆盖。
    修复：把监听下沉到 `ModalOverlay`（capture 阶段），并移除 `ConnectionForm` 中的重复实现。连接表单、命令面板、导出对话框、单元格详情现在一致支持 `Esc` 关闭。
+
+3. **对象树右键菜单弹出后立刻消失**
+   根因：`ObjectTree` 的 `useEffect` 在 `document` 上注册了 `contextmenu` 监听用于关闭菜单，而打开菜单的同一次右键事件会继续冒泡到 `document`，把刚 `setMenu` 的菜单立即置空。
+   修复：`onContextMenu` 中增加 `e.stopPropagation()`，同时让「右键切换对象」直接覆盖 `menu` 而不被关闭监听拦截。修复后 7 项菜单正常显示：`查看数据 (执行默认查询)` / `生成 SELECT 到编辑器` / `查看字段` / `查看索引` / `查看 DDL / 定义` / `复制对象名` / `复制 DDL`（`screenshot-feat-context-menu.png`）。
 
 ---
 

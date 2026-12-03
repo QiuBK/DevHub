@@ -98,7 +98,13 @@ export function ObjectTree({ objects, loading, selected, filter, onFilterChange,
                   key={`${object.object_type}:${object.name}`}
                   className={`tree-item object-item ${selected?.name === object.name && selected?.object_type === object.object_type ? "active" : ""}`}
                   onClick={() => onSelect(object)}
-                  onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, object }); }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    // 必须阻断冒泡：useEffect 在 document 上监听 contextmenu 用于关闭菜单，
+                    // 否则同一次右键事件会冒泡上去把刚打开的菜单立刻关掉。
+                    e.stopPropagation();
+                    setMenu({ x: e.clientX, y: e.clientY, object });
+                  }}
                   title={`${object.name} · 单击查看数据，右键更多操作`}
                 >
                   <Icon size={13} className={`object-icon ${group.type}`} />
