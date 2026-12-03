@@ -1,6 +1,6 @@
 [package]
 name = "devhub"
-version = "0.1.1"
+version = "0.1.2"
 description = "DevHub - 开发者连接工作台"
 authors = ["AI Team"]
 edition = "2021"
