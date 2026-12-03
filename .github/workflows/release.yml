@@ -85,6 +85,7 @@ jobs:
             | macOS | dmg（Apple Silicon / Intel） |
 
             源码与验收说明见仓库 README 与 docs/ 目录。
-          releaseDraft: true
+          # v0.1.1 起直接正式发行：草稿状态会让访客看不到已生成的安装包
+          releaseDraft: false
           prerelease: true
           args: ${{ matrix.args }}
