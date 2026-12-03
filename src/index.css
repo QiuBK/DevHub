@@ -82,7 +82,14 @@ kbd {
 .topbar-subtitle { font-size: 11px; color: var(--faint); }
 .topbar-right { display: flex; align-items: center; gap: 8px; }
 
-.app-body { flex: 1; display: flex; min-height: 0; }
+/* 左侧栏与对象树合并为同一列：sidebar 在上、对象树在下，编辑器占满右侧整列。
+   用 grid + workspace 的 display:contents 实现，避免把对象树状态从工作区里搬走。 */
+.app-body {
+  flex: 1; display: grid; min-height: 0;
+  grid-template-columns: 264px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--bg);
+}
 
 /* ---------- 通用控件 ---------- */
 .btn {
@@ -116,8 +123,12 @@ kbd {
 
 /* ---------- 侧边栏 ---------- */
 .sidebar {
-  width: 252px; flex-shrink: 0; display: flex; flex-direction: column;
-  background: var(--surface); border-right: 1px solid var(--border);
+  grid-column: 1; grid-row: 1;
+  min-width: 0; max-height: 260px;
+  display: flex; flex-direction: column;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
 .sidebar-header {
   height: 44px; display: flex; align-items: center; justify-content: space-between;
@@ -172,8 +183,12 @@ kbd {
 }
 
 /* ---------- 工作区 ---------- */
-.workspace { flex: 1; display: flex; min-width: 0; background: var(--bg); }
-.empty-workspace { align-items: center; justify-content: center; }
+/* display:contents 让 table-panel / editor-panel 直接参与 .app-body 的 grid 排布 */
+.workspace { display: contents; }
+.empty-workspace > .empty-hero {
+  grid-column: 2; grid-row: 1 / 3;
+  align-self: center; justify-self: center;
+}
 .empty-hero { text-align: center; color: var(--muted); }
 .empty-icon {
   width: 72px; height: 72px; margin: 0 auto 18px; border-radius: 18px;
@@ -183,7 +198,9 @@ kbd {
 .empty-hero p { font-size: 12px; margin-bottom: 18px; }
 
 .table-panel {
-  width: 264px; flex-shrink: 0; display: flex; flex-direction: column;
+  grid-column: 1; grid-row: 2;
+  min-width: 0; min-height: 0;
+  display: flex; flex-direction: column;
   background: var(--surface); border-right: 1px solid var(--border);
 }
 .panel-header {
@@ -210,7 +227,11 @@ kbd {
 .column-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .column-type { color: var(--faint); font-size: 10px; }
 
-.editor-panel { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.editor-panel {
+  grid-column: 2; grid-row: 1 / 3;
+  display: flex; flex-direction: column; min-width: 0;
+  background: var(--bg);
+}
 .editor-toolbar {
   height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 8px;
   padding: 0 12px; background: var(--surface); border-bottom: 1px solid var(--border);
@@ -378,6 +399,8 @@ kbd { white-space: nowrap; }
   flex: 0 0 47%; display: flex; flex-direction: column; min-height: 0;
   border-bottom: 1px solid var(--border);
 }
+/* 未选中对象时，对象树占满侧栏剩余高度；选中后恢复上下 47% / 53% 分栏 */
+.table-panel.no-selection .object-tree-wrap { flex: 1 1 auto; border-bottom: none; }
 .object-tree-wrap .table-tree { flex: 1; min-height: 0; overflow-y: auto; }
 .object-count, .result-views em, .detail-tabs em {
   font-style: normal; font-size: 10px; color: var(--faint);
@@ -425,9 +448,11 @@ kbd { white-space: nowrap; }
 
 /* ---------- 对象详情：字段 / 索引 / DDL ---------- */
 .object-detail { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.empty-detail {
-  align-items: center; justify-content: center; gap: 7px;
-  padding: 18px 12px; color: var(--faint); font-size: 11px; text-align: center;
+/* 未选中对象时只占一行提示，不再占满侧栏下半部形成大片空白 */
+.object-detail.empty-detail {
+  flex: 0 0 auto; align-items: center; justify-content: center; gap: 7px;
+  padding: 10px 12px; color: var(--faint); font-size: 11px; text-align: center;
+  border-top: 1px solid var(--border);
 }
 .detail-header {
   height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
@@ -484,7 +509,9 @@ kbd { white-space: nowrap; }
   height: 34px; flex-shrink: 0; display: flex; align-items: center; gap: 4px;
   padding: 0 8px; background: var(--surface-2); border-bottom: 1px solid var(--border);
 }
-.tab-list { display: flex; align-items: center; gap: 3px; overflow-x: auto; min-width: 0; flex: 1; }
+/* tab-list 不再撑满：否则它和后面的 toolbar-spacer 各占一半 flex，
+   会把「+」新建标签按钮挤到标签栏正中间。 */
+.tab-list { display: flex; align-items: center; gap: 3px; overflow-x: auto; min-width: 0; flex: 0 1 auto; }
 .tab-list::-webkit-scrollbar { height: 0; }
 .sql-tab {
   display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
@@ -521,7 +548,13 @@ kbd { white-space: nowrap; }
 }
 .exec-menu button:hover { background: var(--primary-soft); color: var(--primary); }
 .exec-menu em { margin-left: auto; font-style: normal; font-size: 9px; color: var(--faint); }
-.toolbar-hint { font-size: 10px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 提示改成独立的小 chip，不再是紧贴蓝色执行按钮的一条长文字尾巴 */
+.toolbar-hint {
+  display: inline-flex; align-items: center; flex-shrink: 0;
+  padding: 2px 8px; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  font-size: 10px; color: var(--muted); white-space: nowrap;
+}
 
 /* ---------- 结果区：视图切换 / 过滤 / 分页 / 消息 / 历史 ---------- */
 .result-toolbar { gap: 10px; height: 34px; }

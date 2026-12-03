@@ -358,7 +358,7 @@ function SqlWorkspace({ conn }: { conn: ConnectionConfig }) {
 
   return (
     <main className="workspace">
-      <div className="table-panel">
+      <div className={`table-panel ${selectedObject ? "" : "no-selection"}`}>
         <ObjectTree
           objects={objects}
           loading={loadingObjects}
@@ -422,7 +422,12 @@ function SqlWorkspace({ conn }: { conn: ConnectionConfig }) {
 
         <div className="editor-toolbar">
           <div className="exec-group">
-            <button className="btn primary small exec-main" onClick={handleExecute} disabled={activeTab.running}>
+            <button
+              className="btn primary small exec-main"
+              onClick={handleExecute}
+              disabled={activeTab.running}
+              title="有选中文本时只运行选中部分，无选中时执行全部脚本（⌘↵）"
+            >
               {activeTab.running ? <Loader2 size={13} className="spin" /> : <Play size={13} />}
               执行 <kbd>⌘↵</kbd>
             </button>
@@ -443,8 +448,8 @@ function SqlWorkspace({ conn }: { conn: ConnectionConfig }) {
               </div>
             )}
           </div>
-          <span className="toolbar-hint">{activeTab.objectName ? `${activeTab.objectName} · ` : ""}选中文本后执行将只运行选中部分</span>
           <div className="toolbar-spacer" />
+          <span className="toolbar-hint" title="有选中文本时只运行选中部分；无选中时执行全部脚本">⌘↵ 选中优先</span>
           <button className="btn tiny" onClick={() => editorApiRef.current?.format()} title="格式化 SQL ⌘⇧F"><Wand2 size={12} /> 格式化</button>
           <button className="icon-btn tiny" onClick={() => editorApiRef.current?.toggleComment()} title="注释/取消注释 ⌘/"><MessageSquare size={13} /></button>
           <button className="icon-btn tiny" onClick={() => setEditorTall((v) => !v)} title={editorTall ? "收起编辑器" : "放大编辑器"}>
