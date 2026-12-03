@@ -2,7 +2,7 @@
 
 > 反馈来源：体验版试用反馈（2026-12-03）
 > 结论：7 项问题全部修复并逐项完成 GUI 端到端验证；另补齐 12 项配套能力
-> 代码状态：已推送 `main`（`e1801a1` / `4242439`），CI 全绿；版本 `0.1.2`，对应 `v0.1.2` 正式发行
+> 代码状态：`main` 已推送至 `7bb4027`，CI 全绿；版本 `0.1.2`，`v0.1.2` 已正式发行（9 个四平台安装包）
 
 ---
 
@@ -108,7 +108,7 @@ GUI 验证用本地 PostgreSQL（`devhub_demo`）完成，演示对象包含表 
 
 ## 六、已知限制与后续建议
 
-- **发版**：本轮功能增强对应 `v0.1.2`，版本字段已对齐 `0.1.2`；`release.yml` 为 `releaseDraft: false`，推送 tag 后直接正式发行四平台安装包（不再生成草稿）。
+- **发版**：本轮功能增强对应 `v0.1.2`，版本字段已对齐 `0.1.2`；`release.yml` 为 `releaseDraft: false`，已正式发行 9 个四平台安装包。详见 [RELEASE-0.1.2-发版说明.md](RELEASE-0.1.2-发版说明.md) 与 <https://github.com/QiuBK/DevHub/releases/tag/v0.1.2>。
 - **Monaco 体积**：`SqlEditor` chunk 4.25 MB，首屏已通过 `React.lazy` 隔离，但可进一步按语言按需导入以减小下载量。
 - **AppImage 体积 81.25 MB**，超出 PRD ≤30 MB 口径，需单独评审。
 - **MySQL GUI 路径未逐项截图**：MySQL 侧由集成测试覆盖，GUI 端到端在 PG 上完成；建议 Windows 实机回归时补一轮 MySQL 点击验证。
