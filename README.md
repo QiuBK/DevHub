@@ -136,7 +136,15 @@ devhub/
 | --- | --- |
 | `Cmd/Ctrl + K` | 打开命令面板，搜索并直达连接 |
 | `Cmd/Ctrl + N` | 新建连接 |
-| `Cmd/Ctrl + Enter` | 在 SQL 编辑器中执行查询 |
+| `Cmd/Ctrl + Q` / `Cmd/Ctrl + T` | 新建查询标签 |
+| `Cmd/Ctrl + W` | 关闭当前标签 |
+| `Cmd/Ctrl + Enter` | 执行 SQL（有选中文本时只执行选区，否则执行全部脚本） |
+| `Cmd/Ctrl + Shift + Enter` | 执行光标所在语句 |
+| `Cmd/Ctrl + Shift + F` | 格式化 / 美化 SQL |
+| `Cmd/Ctrl + Shift + R` | 刷新对象列表 |
+| `F5` | 运行 SQL（数据表标签下提示改用工具栏刷新） |
+
+> 界面交互沿用 Navicat 范式：左侧四级连接树，**单击只选中、双击表/视图打开只读数据表**，右键可看对象信息（DDL / 字段 / 索引）。详见 [Navicat 式界面改造说明](docs/FEATURE-Navicat式界面改造.md)。
 
 ## 相关文档
 
@@ -144,4 +152,8 @@ devhub/
 - Day 1 交付：`docs/DAY1-交付说明.md`
 - Day 2 交付：`docs/DAY2-交付说明.md`
 - Day 3 交付与验收自测：`docs/DAY3-交付说明.md`
+- 体验版 7 项反馈修复：`docs/FEATURE-体验版反馈功能增强.md`
+- Windows 体验版修复：`docs/HOTFIX-0.1.1-Windows体验修复.md`
+- **Navicat 式界面改造（路线 A）**：`docs/FEATURE-Navicat式界面改造.md`
+- v0.1.2 发版说明：`docs/RELEASE-0.1.2-发版说明.md`
 - 演示截图：`docs/screenshot-*.png`

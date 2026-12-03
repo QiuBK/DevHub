@@ -5,6 +5,7 @@ import { Workspace } from "./components/Workspace";
 import { StatusBar } from "./components/StatusBar";
 import { ConnectionForm } from "./components/ConnectionForm";
 import { CommandPalette } from "./components/CommandPalette";
+import { Kbd } from "./components/Kbd";
 import { useAppStore, type ThemeMode } from "./store/appStore";
 import type { ConnectionConfig } from "./types/connection";
 
@@ -58,7 +59,7 @@ export default function App() {
         </div>
         <div className="topbar-right">
           <button className="btn ghost small" onClick={() => setPaletteOpen(true)}>
-            <Command size={13} /> 命令面板 <kbd>⌘K</kbd>
+            <Command size={13} /> 命令面板 <Kbd keys={["Mod", "K"]} />
           </button>
           <button className="icon-btn" onClick={cycleTheme} title={`主题：${theme}`}>
             <ThemeIcon size={17} />

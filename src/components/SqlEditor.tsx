@@ -72,6 +72,8 @@ interface SqlEditorProps {
   onExecute: () => void;
   /** Ctrl/Cmd+Shift+Enter：只执行光标所在语句 */
   onExecuteCurrent: () => void;
+  /** 选区变化：用于工具栏「已有选中文本」提示 */
+  onSelectionChange?: (hasSelection: boolean) => void;
   onReady?: (api: SqlEditorApi) => void;
   /** 当前库的表名/列名，用于补全 */
   completionWords?: string[];
@@ -79,17 +81,19 @@ interface SqlEditorProps {
 
 /** SQL 编辑器。作为 lazy chunk 加载，未打开 SQL 工作区时不占用首屏资源。 */
 export default function SqlEditor({
-  value, onChange, theme, onExecute, onExecuteCurrent, onReady, completionWords,
+  value, onChange, theme, onExecute, onExecuteCurrent, onSelectionChange, onReady, completionWords,
 }: SqlEditorProps) {
   // addAction 的回调闭包在挂载时固定，用 ref 保持对最新函数的引用
   const executeRef = useRef(onExecute);
   const executeCurrentRef = useRef(onExecuteCurrent);
+  const selectionRef = useRef(onSelectionChange);
   const readyRef = useRef(onReady);
   const wordsRef = useRef(completionWords ?? []);
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
 
   useEffect(() => { executeRef.current = onExecute; }, [onExecute]);
   useEffect(() => { executeCurrentRef.current = onExecuteCurrent; }, [onExecuteCurrent]);
+  useEffect(() => { selectionRef.current = onSelectionChange; }, [onSelectionChange]);
   useEffect(() => { readyRef.current = onReady; }, [onReady]);
   useEffect(() => { wordsRef.current = completionWords ?? []; }, [completionWords]);
 
@@ -147,6 +151,11 @@ export default function SqlEditor({
       }}
       onMount={(ed, m) => {
         editorRef.current = ed;
+
+        ed.onDidChangeCursorSelection((e) => {
+          const sel = e.selection;
+          selectionRef.current?.(!!sel && !sel.isEmpty());
+        });
 
         ed.addAction({
           id: "devhub.executeSql",

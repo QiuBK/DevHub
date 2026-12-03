@@ -4,7 +4,9 @@ import {
   Clock3, History, Trash2, List, Table2, X, Loader2,
 } from "lucide-react";
 import { ModalOverlay } from "./ModalOverlay";
+import { CellKindIcon } from "./CellKindIcon";
 import { formatCell, copyText, serializeResult } from "../lib/export";
+import { cellKind, columnKind, KIND_LABEL } from "../lib/cell";
 import type { HistoryEntry, QueryResult, StatementLog } from "../types/connection";
 
 export type ResultView = "data" | "messages" | "history";
@@ -48,6 +50,11 @@ export function ResultPanel({
     : filteredRows.slice(safePage * pageSize, safePage * pageSize + pageSize);
   const startIndex = pageSize === 0 ? 0 : safePage * pageSize;
 
+  const kinds = useMemo(
+    () => (result?.columns ?? []).map((_, i) => columnKind(result?.rows ?? [], i)),
+    [result],
+  );
+
   const doCopy = async (format: "csv" | "json") => {
     if (!result) return;
     const text = serializeResult(result, format, { rows: filteredRows, includeHeader: true });
@@ -83,7 +90,7 @@ export function ResultPanel({
         </div>
       </div>
 
-      {error && view !== "history" && <div className="result-error"><CircleAlert size={13} /> {error}</div>}
+      {error && view !== "history" && <div className="notice-bar error"><CircleAlert size={12} /> {error}</div>}
 
       {view === "data" && (
         <>
@@ -116,7 +123,14 @@ export function ResultPanel({
             <div className="table-scroll">
               <table className="data-table">
                 <thead>
-                  <tr><th className="row-num">#</th>{result.columns.map((c, i) => <th key={i} title={c}>{c}</th>)}</tr>
+                  <tr>
+                    <th className="row-num">#</th>
+                    {result.columns.map((c, i) => (
+                      <th key={i} title={`${c} · ${KIND_LABEL[kinds[i]]}`}>
+                        <CellKindIcon kind={kinds[i]} /> {c}
+                      </th>
+                    ))}
+                  </tr>
                 </thead>
                 <tbody>
                   {visibleRows.map((row, ri) => (
@@ -124,9 +138,8 @@ export function ResultPanel({
                       <td className="row-num">{startIndex + ri + 1}</td>
                       {row.map((cell, ci) => {
                         const text = formatCell(cell);
-                        const isNull = cell === null || cell === undefined;
                         return (
-                          <td key={ci} className={isNull ? "cell-null" : ""} title={text}
+                          <td key={ci} className={`cell-${cellKind(cell)}`} title={text}
                             onClick={() => setCellDetail(text)}>{text}</td>
                         );
                       })}
@@ -153,9 +166,10 @@ export function ResultPanel({
                 <span className="message-time"><Clock3 size={11} /> {log.elapsed_ms}ms</span>
               </div>
               <div className="message-body">
-                <span>{log.message}</span>
-                {log.affected_rows != null && <span>影响 {log.affected_rows} 行</span>}
-                {log.row_count > 0 && <span>返回 {log.row_count} 行</span>}
+                <span>{log.message || (log.ok ? "执行成功" : "执行失败")}</span>
+                {/* 后端 message 已包含「返回 N 行 / 影响 N 行」，仅在未涵盖时才补充，避免重复 */}
+                {log.affected_rows != null && !log.message.includes("影响") && <span>影响 {log.affected_rows} 行</span>}
+                {log.row_count > 0 && !log.message.includes("返回") && <span>返回 {log.row_count} 行</span>}
               </div>
             </div>
           ))}
