@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Database, Search, Plug, CornerDownLeft } from "lucide-react";
 import { useAppStore } from "../store/appStore";
 import { errorMessage } from "../lib/api";
+import { ModalOverlay } from "./ModalOverlay";
 
 export function CommandPalette() {
   const { paletteOpen, setPaletteOpen, connections, openConnection, selectConnection, activeIds, setStatus } = useAppStore();
@@ -39,7 +40,7 @@ export function CommandPalette() {
   };
 
   return (
-    <div className="modal-overlay palette-overlay" onClick={() => setPaletteOpen(false)}>
+    <ModalOverlay className="palette-overlay" onClose={() => setPaletteOpen(false)}>
       <div className="command-palette" onClick={(e) => e.stopPropagation()}>
         <div className="palette-input-row">
           <Search size={18} />
@@ -81,6 +82,6 @@ export function CommandPalette() {
           <span>↑↓ 选择</span><span>↵ 打开</span><span>ESC 关闭</span>
         </div>
       </div>
-    </div>
+    </ModalOverlay>
   );
 }

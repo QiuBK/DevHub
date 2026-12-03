@@ -41,6 +41,11 @@ pub fn run() {
             commands::execute_sql,
             commands::scan_redis_keys,
             commands::get_redis_value,
+            commands::list_objects,
+            commands::get_object_ddl,
+            commands::get_table_indexes,
+            commands::export_default_dir,
+            commands::export_data,
             commands::log_frontend_error,
         ])
         .run(tauri::generate_context!())

@@ -68,10 +68,21 @@ pub struct ConnectionStatus {
     pub message: String,
 }
 
+/// 旧的扁平表列表，保留以兼容插件契约与既有集成测试。
 #[derive(Debug, Clone, Serialize)]
 pub struct TableInfo {
     pub name: String,
     pub schema_name: Option<String>,
+    pub row_count: Option<i64>,
+}
+
+/// 数据库对象：表 / 视图 / 存储过程 / 函数。
+#[derive(Debug, Clone, Serialize)]
+pub struct DbObject {
+    pub name: String,
+    pub schema_name: Option<String>,
+    /// table | view | procedure | function
+    pub object_type: String,
     pub row_count: Option<i64>,
 }
 
@@ -81,6 +92,20 @@ pub struct ColumnInfo {
     pub data_type: String,
     pub nullable: bool,
     pub is_primary_key: bool,
+    pub default_value: Option<String>,
+    pub comment: Option<String>,
+    pub extra: Option<String>,
+    pub ordinal: i32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct IndexInfo {
+    pub name: String,
+    pub columns: Vec<String>,
+    pub unique: bool,
+    pub primary: bool,
+    pub index_type: String,
+    pub definition: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -90,6 +115,24 @@ pub struct QueryResult {
     pub row_count: usize,
     pub elapsed_ms: u64,
     pub truncated: bool,
+    /// 非查询语句（INSERT/UPDATE/DELETE/DDL）影响的行数
+    pub affected_rows: Option<u64>,
+    /// 执行摘要，前端「消息」页展示
+    pub message: Option<String>,
+}
+
+impl QueryResult {
+    pub fn empty(elapsed_ms: u64) -> Self {
+        Self {
+            columns: vec![],
+            rows: vec![],
+            row_count: 0,
+            elapsed_ms,
+            truncated: false,
+            affected_rows: None,
+            message: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]

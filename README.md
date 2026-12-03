@@ -15,13 +15,17 @@
 | --- | --- |
 | 连接中心 | 新建 / 编辑 / 删除 / 分组 / 搜索 / 测试连接 |
 | 凭据安全 | 系统密钥环优先，不可用时降级 AES-GCM 本地加密文件；密码不入库 |
-| MySQL | 库表树、字段信息、数据预览、SQL 查询、结果表格 |
+| MySQL | 表 / 视图 / 存储过程 / 函数对象树、字段与索引、DDL、数据预览、SQL 查询 |
 | PostgreSQL | 同 MySQL 能力集 |
-| Redis | Key 扫描（5 种类型）、值 JSON 展示、TTL / 过期状态 |
-| SQL 编辑器 | Monaco 语法高亮、关键字补全、`Ctrl/Cmd + Enter` 执行，离线加载 |
-| 界面 | 侧边栏、命令面板、亮/暗主题、状态栏、错误提示 |
+| Redis | Key 扫描（5 种类型）、值 JSON 展示、TTL / 过期状态、复制值 |
+| SQL 编辑器 | Monaco 多标签、语法高亮与补全、格式化 / 注释、选中 / 当前语句 / 多语句脚本执行、DML 影响行数 |
+| 查询结果 | 筛选、分页、单元格详情、CSV/JSON 复制、CSV/TSV/JSON/Markdown/SQL 导出、消息页与查询历史 |
+| 对象操作 | 单击表 / 视图执行默认查询、右键生成 SELECT、复制对象名与 DDL |
+| 界面 | 侧边栏、命令面板、亮/暗主题、状态栏、错误提示、Esc 关闭弹窗 |
 | 插件契约 | v0.1，TS 接口 + Rust trait + 文档 |
-| 工程质量 | 自动化测试 5 项、CI 门禁、三平台自动打包 |
+| 工程质量 | 自动化测试 7 项、CI 门禁、四平台自动打包 |
+
+> 功能增强逐项说明与验证截图见 [docs/FEATURE-体验版反馈功能增强.md](docs/FEATURE-体验版反馈功能增强.md)。
 
 ## 技术栈
 
@@ -77,7 +81,7 @@ bash scripts/demo-data.sh
 > 集成测试默认跳过不可用的演示服务；需要真实跑通时通过环境变量提供凭据：
 > `DEVHUB_TEST_MYSQL_USER` / `DEVHUB_TEST_MYSQL_PASSWORD` / `DEVHUB_TEST_PG_USER` / `DEVHUB_TEST_PG_PASSWORD`。
 
-## 三平台构建
+## 四平台构建
 
 `.github/workflows/release.yml` 使用矩阵在 GitHub Actions 上构建安装包，解决本地 Linux 环境无法交叉编译 Windows / macOS 的问题：
 
@@ -87,7 +91,7 @@ bash scripts/demo-data.sh
 | windows-latest | msi / exe |
 | macos-latest (aarch64 / x86_64) | dmg |
 
-推送 `v*` 标签会自动创建草稿 Release 并上传四组产物；也可在 Actions 页手动触发（手动触发只上传产物、不建 Release）。`.github/workflows/ci.yml` 在 push / PR 时执行前端构建与 Rust 测试。
+推送 `v*` 标签会**直接创建正式 Release**（`releaseDraft: false`）并上传四组产物；也可在 Actions 页手动触发（手动触发只上传产物、不建 Release）。`.github/workflows/ci.yml` 在 push / PR 时执行前端构建与 Rust 测试。
 
 ## 项目结构
 

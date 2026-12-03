@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
@@ -186,4 +187,65 @@ pub async fn get_redis_value(id: String, key: String, state: State<'_, AppState>
         ActiveConnection::Redis(a) => a.get_value(&key).await,
         _ => Err(AppError::UnsupportedType("仅 Redis 连接支持读取 Key".to_string())),
     }
+}
+
+/* ---------------- 数据库对象浏览 ---------------- */
+
+#[tauri::command]
+pub async fn list_objects(id: String, state: State<'_, AppState>) -> AppResult<Vec<DbObject>> {
+    let adapter = get_active(&state, &id)?;
+    match adapter {
+        ActiveConnection::Mysql(a) => a.list_objects().await,
+        ActiveConnection::Postgres(a) => a.list_objects().await,
+        ActiveConnection::Redis(_) => Ok(vec![]),
+    }
+}
+
+#[tauri::command]
+pub async fn get_object_ddl(id: String, name: String, object_type: String, state: State<'_, AppState>) -> AppResult<String> {
+    let adapter = get_active(&state, &id)?;
+    match adapter {
+        ActiveConnection::Mysql(a) => a.get_object_ddl(&name, &object_type).await,
+        ActiveConnection::Postgres(a) => a.get_object_ddl(&name, &object_type).await,
+        ActiveConnection::Redis(_) => Err(AppError::UnsupportedType("Redis 不支持 DDL".to_string())),
+    }
+}
+
+#[tauri::command]
+pub async fn get_table_indexes(id: String, table: String, state: State<'_, AppState>) -> AppResult<Vec<IndexInfo>> {
+    let adapter = get_active(&state, &id)?;
+    match adapter {
+        ActiveConnection::Mysql(a) => a.get_table_indexes(&table).await,
+        ActiveConnection::Postgres(a) => a.get_table_indexes(&table).await,
+        ActiveConnection::Redis(_) => Err(AppError::UnsupportedType("Redis 不支持索引".to_string())),
+    }
+}
+
+/* ---------------- 查询结果导出 ---------------- */
+
+/// 默认导出目录（配置目录下的 exports）。前端把完整路径暴露给用户编辑，
+/// 因此可以另存到桌面等任意位置，而不必引入额外的系统对话框插件。
+#[tauri::command]
+pub fn export_default_dir() -> String {
+    crate::platform::config_dir()
+        .join("exports")
+        .to_string_lossy()
+        .to_string()
+}
+
+/// 把导出内容写入指定绝对路径，返回实际写入的路径。
+#[tauri::command]
+pub fn export_data(path: String, content: String) -> AppResult<String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::Config("导出路径不能为空".to_string()));
+    }
+    let target = PathBuf::from(trimmed);
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| AppError::Internal(format!("创建导出目录失败: {}", e)))?;
+    }
+    std::fs::write(&target, content.as_bytes())
+        .map_err(|e| AppError::Internal(format!("写入导出文件失败: {}", e)))?;
+    Ok(target.to_string_lossy().to_string())
 }

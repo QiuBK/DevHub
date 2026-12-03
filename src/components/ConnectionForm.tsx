@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Database, Server, Zap, Loader2, CheckCircle2, XCircle } from "lucide-react";
 import { api, errorMessage, reportError } from "../lib/api";
+import { ModalOverlay } from "./ModalOverlay";
 import { useAppStore } from "../store/appStore";
 import type { ConnectionConfig, ConnectionInput, ConnectionType } from "../types/connection";
 
@@ -116,7 +117,7 @@ export function ConnectionForm({ open, editing, onClose }: Props) {
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <ModalOverlay onClose={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2>{editing ? "编辑连接" : "新建连接"}</h2>
@@ -200,6 +201,6 @@ export function ConnectionForm({ open, editing, onClose }: Props) {
           </button>
         </div>
       </div>
-    </div>
+    </ModalOverlay>
   );
 }

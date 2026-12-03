@@ -32,3 +32,5 @@ yarn-debug.log*
 
 # ---- 本地运行数据 ----
 .devhub/
+dump.rdb
+*.rdb
