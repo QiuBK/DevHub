@@ -3,7 +3,7 @@
 > 依据：用户拍板 `1.A。2.保留。3.双击`
 > 设计来源：`/workspace/DevHub-UI-设计稿-v2-Navicat.html`、`/workspace/DevHub-UI-设计规范.md` §11
 > 结论：路线 A P0 全部落地，GUI 逐视图验证通过；**只读，不含任何写库 / 事务能力**
-> 代码状态：`main` 已提交推送；版本字段仍为 `0.1.2`，**未打新 tag**（如需四平台安装包需另发 `v0.1.3`）
+> 代码状态：`main` 已提交推送（`4ee5a50`）；版本已对齐 `0.1.3`，对应 [`v0.1.3`](https://github.com/QiuBK/DevHub/releases/tag/v0.1.3) 正式发行四平台安装包，详见 [RELEASE-0.1.3-发版说明.md](RELEASE-0.1.3-发版说明.md)
 
 ---
 
@@ -103,9 +103,9 @@
 | **路线 B（可编辑网格）** | 行编辑、事务状态、批量提交、`apply_row_changes` 命令与安全评审均未实现；本次严格只读，符合路线 A 决策 |
 | 外键 / 依赖 页签 | 主区对象信息里已预留位置并置灰，待后端补 `information_schema` 约束与依赖查询 |
 | 结果固定（pin） | 已实现标签 pin（执行时新建标签承载新结果），但**单标签内多结果集并排**尚未做 |
-| 版本号 | `package.json` / `tauri.conf.json` / `Cargo.toml` 仍为 `0.1.2`；本次未升版本、未打 tag，因此**没有新的四平台安装包** |
-| 设计稿与源码 | v1 / v2 设计稿与 `DevHub-UI-设计规范.md` 放在 `/workspace` 根目录，刻意不进 git 仓库 |
-| 历史遗留 | v0.1.0 旧草稿 Release 待清理；AppImage ≈ 81 MB 超出 PRD ≤30 MB 口径需评审；两个明文 PAT 建议 Revoke；Windows 实机「只有一个窗口」仍待人工验收；`v0.1.2` 仍带 `prerelease: true` |
+| 版本号 | 本改造提交时仍为 `0.1.2`；随后单独提交 `c50e95f` 将 `package.json` / `tauri.conf.json` / `Cargo.toml` / `Cargo.lock` 对齐 `0.1.3`，并打 `v0.1.3` 正式发行四平台安装包 |
+| 设计稿与源码 | v1 / v2 设计稿与 `DevHub-UI-设计规范.md` 放在 `/workspace` 根目录，刻意不进 git 仓库；渲染出的效果图见 `/workspace/DevHub-UI-效果图/` |
+| 历史遗留 | v0.1.0 旧草稿 Release 待清理；AppImage ≈ 81 MB 超出 PRD ≤30 MB 口径需评审；两个明文 PAT 建议 Revoke；Windows 实机「只有一个窗口」仍待人工验收；`v0.1.3` 仍带 `prerelease: true` |
 
 ---
 

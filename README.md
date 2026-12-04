@@ -10,7 +10,7 @@
 ## 当前状态
 
 **体验版已完成（Day 1–3 + 功能增强）**｜目标交付：2026-12-04
-**最新版本：[v0.1.2](https://github.com/QiuBK/DevHub/releases/tag/v0.1.2)**（2026-12-03 正式发行，四平台安装包，详见 [发版说明](docs/RELEASE-0.1.2-发版说明.md)）
+**最新版本：[v0.1.3](https://github.com/QiuBK/DevHub/releases/tag/v0.1.3)**（2026-12-04 正式发行，四平台安装包，含 Navicat 式只读界面改造，详见 [发版说明](docs/RELEASE-0.1.3-发版说明.md)）
 
 | 能力 | 说明 |
 | --- | --- |
@@ -155,5 +155,6 @@ devhub/
 - 体验版 7 项反馈修复：`docs/FEATURE-体验版反馈功能增强.md`
 - Windows 体验版修复：`docs/HOTFIX-0.1.1-Windows体验修复.md`
 - **Navicat 式界面改造（路线 A）**：`docs/FEATURE-Navicat式界面改造.md`
+- **v0.1.3 发版说明**：`docs/RELEASE-0.1.3-发版说明.md`
 - v0.1.2 发版说明：`docs/RELEASE-0.1.2-发版说明.md`
 - 演示截图：`docs/screenshot-*.png`
